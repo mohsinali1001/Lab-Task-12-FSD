@@ -7,8 +7,6 @@ import {
   Trash2,
   CalendarDays,
   Clock,
-  BookOpen,
-  Tag,
   AlertTriangle,
   RotateCcw
 } from "lucide-react";
@@ -19,7 +17,6 @@ import { useToast } from "../context/ToastContext";
 import TaskForm from "../components/tasks/TaskForm";
 import ConfirmModal from "../components/common/ConfirmModal";
 import LoadingSpinner from "../components/dashboard/LoadingSpinner";
-import ErrorState from "../components/dashboard/ErrorState";
 
 const priorityStyles = {
   High: "bg-red-100 text-red-700 border-red-200",

@@ -6,8 +6,7 @@ import {
   X,
   Filter,
   ArrowUpDown,
-  RotateCcw,
-  CalendarDays
+  RotateCcw
 } from "lucide-react";
 
 import * as taskService from "../services/taskService";

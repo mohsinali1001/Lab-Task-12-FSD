@@ -9,16 +9,22 @@ import TaskDetails from "./pages/TaskDetails";
 export default function App() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
+      {/* Top navigation bar */}
       <Navbar />
+
+      {/* Page body: sidebar + main content */}
       <div className="mx-auto flex max-w-7xl">
+        {/* Left sidebar — hidden on mobile, managed by Navbar drawer */}
         <Sidebar />
-        <main className="min-w-0 flex-1 p-4 md:p-8">
+
+        {/* Main content area */}
+        <main className="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8">
           <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/tasks" element={<Tasks />} />
-            <Route path="/tasks/new" element={<AddTask />} />
-            <Route path="/tasks/:id" element={<TaskDetails />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="/"           element={<Dashboard />} />
+            <Route path="/tasks"      element={<Tasks />} />
+            <Route path="/tasks/new"  element={<AddTask />} />
+            <Route path="/tasks/:id"  element={<TaskDetails />} />
+            <Route path="*"           element={<Navigate to="/" replace />} />
           </Routes>
         </main>
       </div>

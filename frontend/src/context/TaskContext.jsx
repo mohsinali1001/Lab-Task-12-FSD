@@ -8,44 +8,58 @@ export function TaskProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // useCallback: stable function reference (used as an effect dependency below)
-  const refreshTasks = useCallback(async () => {
+  /**
+   * Fetch tasks from the backend.
+   * Supports optional query parameters: { search, status, priority, subject, sortBy, order }
+   */
+  const refreshTasks = useCallback(async (params = {}) => {
     try {
+      setLoading(true);
       setError("");
-      const data = await taskService.getTasks();
+      const data = await taskService.getTasks(params);
       setTasks(data);
+      return data;
     } catch (err) {
-      setError(err.response?.data?.message || "Unable to load tasks. Is the backend running?");
+      const msg = err.response?.data?.message || "Unable to load tasks. Is the backend running?";
+      setError(msg);
+      throw err;
     } finally {
       setLoading(false);
     }
   }, []);
 
-  // useEffect: load tasks from the API once when the provider mounts
+  // Load all tasks once on initial mount
   useEffect(() => {
     refreshTasks();
   }, [refreshTasks]);
 
   const addTask = useCallback(async (task) => {
     const created = await taskService.createTask(task);
-    setTasks(current => [...current, created]);
+    setTasks((current) => [created, ...current]);
     return created;
   }, []);
 
   const editTask = useCallback(async (id, updates) => {
     const updated = await taskService.updateTask(id, updates);
-    setTasks(current => current.map(task => (task.id === updated.id ? updated : task)));
+    setTasks((current) =>
+      current.map((task) => (task.id === updated.id ? updated : task))
+    );
     return updated;
   }, []);
 
   const removeTask = useCallback(async (id) => {
     await taskService.deleteTask(id);
-    setTasks(current => current.filter(task => task.id !== Number(id)));
+    setTasks((current) => current.filter((task) => task.id !== Number(id)));
   }, []);
 
   const value = {
-    tasks, loading, error, refreshTasks,
-    addTask, editTask, removeTask
+    tasks,
+    loading,
+    error,
+    refreshTasks,
+    addTask,
+    editTask,
+    removeTask
   };
 
   return (

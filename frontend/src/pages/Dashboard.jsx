@@ -1,86 +1,273 @@
-import { useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { ListChecks, Clock, CheckCircle2, AlertTriangle } from "lucide-react";
-import useTasks from "../hooks/useTasks";
+import {
+  ListChecks, CheckCircle2, Clock, Loader2,
+  AlertTriangle, CalendarClock, Plus, CalendarDays,
+  BookOpen, TrendingUp
+} from "lucide-react";
+
+import * as taskService from "../services/taskService";
 import PageHeader from "../components/common/PageHeader";
+import StatCard from "../components/dashboard/StatCard";
+import ProgressOverview from "../components/dashboard/ProgressOverview";
+import PriorityDistribution from "../components/dashboard/PriorityDistribution";
+import SubjectDistribution from "../components/dashboard/SubjectDistribution";
+import UpcomingTaskItem from "../components/dashboard/UpcomingTaskItem";
+import RecentTaskItem from "../components/dashboard/RecentTaskItem";
+import EmptyState from "../components/dashboard/EmptyState";
+import LoadingSpinner from "../components/dashboard/LoadingSpinner";
+import ErrorState from "../components/dashboard/ErrorState";
 
-const statCards = [
-  { key: "total", label: "Total", icon: ListChecks, color: "text-blue-700 bg-blue-50" },
-  { key: "pending", label: "Pending", icon: Clock, color: "text-amber-700 bg-amber-50" },
-  { key: "completed", label: "Completed", icon: CheckCircle2, color: "text-emerald-700 bg-emerald-50" },
-  { key: "overdue", label: "Overdue", icon: AlertTriangle, color: "text-red-700 bg-red-50" }
-];
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
-function localToday() {
-  const d = new Date();
-  const pad = n => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** Returns today's date formatted as a readable string, e.g. "Saturday, 28 Nov 2026" */
+function formatToday() {
+  return new Date().toLocaleDateString("en-GB", {
+    weekday: "long", day: "numeric", month: "short", year: "numeric"
+  });
 }
 
+// ── Stat card configuration ───────────────────────────────────────────────────
+
+const STAT_CARDS = [
+  {
+    key: "totalTasks",
+    label: "Total Tasks",
+    icon: ListChecks,
+    colorClass: "bg-blue-100 text-blue-700",
+    accent: "border-blue-500"
+  },
+  {
+    key: "completedTasks",
+    label: "Completed",
+    icon: CheckCircle2,
+    colorClass: "bg-emerald-100 text-emerald-700",
+    accent: "border-emerald-500"
+  },
+  {
+    key: "pendingTasks",
+    label: "Pending",
+    icon: Clock,
+    colorClass: "bg-amber-100 text-amber-700",
+    accent: "border-amber-400"
+  },
+  {
+    key: "inProgressTasks",
+    label: "In Progress",
+    icon: Loader2,
+    colorClass: "bg-blue-50 text-blue-500",
+    accent: "border-blue-400"
+  },
+  {
+    key: "overdueTasks",
+    label: "Overdue",
+    icon: AlertTriangle,
+    colorClass: "bg-red-100 text-red-700",
+    accent: "border-red-500"
+  },
+  {
+    key: "dueTodayTasks",
+    label: "Due Today",
+    icon: CalendarClock,
+    colorClass: "bg-violet-100 text-violet-700",
+    accent: "border-violet-500"
+  }
+];
+
+// ── Dashboard component ───────────────────────────────────────────────────────
+
 export default function Dashboard() {
-  const { tasks, loading, error } = useTasks();
+  // useState: separate loading/error/data state for stats and task lists
+  const [stats, setStats]             = useState(null);
+  const [upcoming, setUpcoming]       = useState([]);
+  const [recentTasks, setRecentTasks] = useState([]);
+  const [statsLoading, setStatsLoading]     = useState(true);
+  const [upcomingLoading, setUpcomingLoading] = useState(true);
+  const [recentLoading, setRecentLoading]     = useState(true);
+  const [statsError, setStatsError]     = useState("");
+  const [upcomingError, setUpcomingError] = useState("");
+  const [recentError, setRecentError]     = useState("");
 
-  // useMemo: statistics are recalculated only when `tasks` changes
-  const stats = useMemo(() => {
-    const today = localToday();
-    return {
-      total: tasks.length,
-      pending: tasks.filter(t => t.status === "Pending").length,
-      completed: tasks.filter(t => t.status === "Completed").length,
-      overdue: tasks.filter(t => t.status !== "Completed" && t.dueDate < today).length
-    };
-  }, [tasks]);
+  // useCallback: stable fetch functions used as useEffect dependencies
+  const fetchStats = useCallback(async () => {
+    try {
+      setStatsError("");
+      const data = await taskService.getStats();
+      setStats(data);
+    } catch (err) {
+      setStatsError(err.response?.data?.message || "Could not load statistics. Is the backend running?");
+    } finally {
+      setStatsLoading(false);
+    }
+  }, []);
 
-  const upcoming = useMemo(
-    () =>
-      tasks
-        .filter(t => t.status !== "Completed")
-        .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-        .slice(0, 5),
-    [tasks]
-  );
+  const fetchUpcoming = useCallback(async () => {
+    try {
+      setUpcomingError("");
+      const data = await taskService.getUpcoming(5);
+      setUpcoming(data);
+    } catch (err) {
+      setUpcomingError(err.response?.data?.message || "Could not load upcoming tasks.");
+    } finally {
+      setUpcomingLoading(false);
+    }
+  }, []);
 
-  if (loading) return <p>Loading dashboard...</p>;
-  if (error) return <p className="rounded-lg bg-red-50 p-3 text-red-700">{error}</p>;
+  const fetchRecent = useCallback(async () => {
+    try {
+      setRecentError("");
+      const data = await taskService.getRecentTasks(5);
+      setRecentTasks(data);
+    } catch (err) {
+      setRecentError(err.response?.data?.message || "Could not load recent tasks.");
+    } finally {
+      setRecentLoading(false);
+    }
+  }, []);
 
+  // useEffect: fetch all three data sets concurrently when the page mounts
+  useEffect(() => {
+    fetchStats();
+    fetchUpcoming();
+    fetchRecent();
+  }, [fetchStats, fetchUpcoming, fetchRecent]);
+
+  // useMemo: derived values calculated only when stats changes
+  const completionPercent = useMemo(() => {
+    if (!stats || stats.totalTasks === 0) return 0;
+    return Math.round((stats.completedTasks / stats.totalTasks) * 100);
+  }, [stats]);
+
+  // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <section>
-      <PageHeader title="Dashboard" subtitle="Overview of your academic tasks" />
+      {/* Page header */}
+      <PageHeader
+        title="Dashboard"
+        subtitle={`${formatToday()} · Academic Task Overview`}
+        action={
+          <Link
+            to="/tasks/new"
+            className="flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-800"
+          >
+            <Plus className="h-4 w-4" />
+            Add Task
+          </Link>
+        }
+      />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {statCards.map(({ key, label, icon: Icon, color }) => (
-          <div key={key} className="rounded-xl bg-white p-4 shadow-sm">
-            <div className={`inline-flex rounded-lg p-2 ${color}`}>
-              <Icon className="h-5 w-5" />
-            </div>
-            <p className="mt-3 text-sm text-slate-500">{label}</p>
-            <p className="text-2xl font-bold">{stats[key]}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-8">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Upcoming tasks</h2>
-          <Link to="/tasks" className="text-sm text-blue-700 hover:underline">View all</Link>
-        </div>
-        {upcoming.length === 0 ? (
-          <p className="rounded-xl bg-white p-6 text-slate-500 shadow-sm">Nothing pending. Great job!</p>
-        ) : (
-          <ul className="divide-y divide-slate-100 rounded-xl bg-white shadow-sm">
-            {upcoming.map(task => (
-              <li key={task.id} className="flex items-center justify-between gap-3 p-4">
-                <div className="min-w-0">
-                  <Link to={`/tasks/${task.id}`} className="block truncate font-medium hover:text-blue-700">
-                    {task.title}
-                  </Link>
-                  <p className="text-xs text-slate-500">{task.subject}</p>
-                </div>
-                <span className="shrink-0 text-sm text-slate-500">{task.dueDate}</span>
-              </li>
+      {/* ── Statistics cards ── */}
+      {statsLoading ? (
+        <LoadingSpinner message="Loading statistics..." />
+      ) : statsError ? (
+        <ErrorState message={statsError} />
+      ) : (
+        <>
+          {/* 6-card grid: 2 cols on mobile, 3 on tablet, 6 on wide desktop */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+            {STAT_CARDS.map(({ key, label, icon, colorClass, accent }) => (
+              <StatCard
+                key={key}
+                label={label}
+                value={stats?.[key] ?? 0}
+                icon={icon}
+                colorClass={colorClass}
+                accent={accent}
+              />
             ))}
-          </ul>
-        )}
+          </div>
+
+          {/* ── Second row: progress + priority + subject ── */}
+          <div className="mt-5 grid gap-5 lg:grid-cols-3">
+            {/* Progress overview spans 1 column */}
+            <ProgressOverview
+              completed={stats?.completedTasks ?? 0}
+              total={stats?.totalTasks ?? 0}
+            />
+
+            {/* Priority distribution */}
+            <PriorityDistribution
+              distribution={stats?.priorityDistribution}
+              total={stats?.totalTasks ?? 0}
+            />
+
+            {/* Subject distribution */}
+            <SubjectDistribution
+              subjects={stats?.subjectDistribution ?? []}
+              total={stats?.totalTasks ?? 0}
+            />
+          </div>
+        </>
+      )}
+
+      {/* ── Bottom row: upcoming + recent tasks ── */}
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+
+        {/* Upcoming Tasks */}
+        <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+            <div className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-blue-600" />
+              <h2 className="text-sm font-semibold text-slate-700">Upcoming Tasks</h2>
+            </div>
+            <Link to="/tasks" className="text-xs font-medium text-blue-600 hover:underline">
+              View all
+            </Link>
+          </div>
+
+          {upcomingLoading ? (
+            <LoadingSpinner message="Loading upcoming tasks..." />
+          ) : upcomingError ? (
+            <div className="p-5"><ErrorState message={upcomingError} /></div>
+          ) : upcoming.length === 0 ? (
+            <div className="p-5">
+              <EmptyState
+                icon={CheckCircle2}
+                title="All caught up!"
+                message="No upcoming tasks — great work."
+              />
+            </div>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {upcoming.map(task => (
+                <UpcomingTaskItem key={task.id} task={task} />
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Recent Tasks */}
+        <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="h-4 w-4 text-emerald-600" />
+              <h2 className="text-sm font-semibold text-slate-700">Recently Added</h2>
+            </div>
+            <Link to="/tasks" className="text-xs font-medium text-blue-600 hover:underline">
+              View all
+            </Link>
+          </div>
+
+          {recentLoading ? (
+            <LoadingSpinner message="Loading recent tasks..." />
+          ) : recentError ? (
+            <div className="p-5"><ErrorState message={recentError} /></div>
+          ) : recentTasks.length === 0 ? (
+            <div className="p-5">
+              <EmptyState
+                icon={BookOpen}
+                title="No tasks yet"
+                message="Create your first task to get started."
+              />
+            </div>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {recentTasks.map(task => (
+                <RecentTaskItem key={task.id} task={task} />
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
     </section>
   );
